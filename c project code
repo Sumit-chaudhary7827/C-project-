@@ -1,0 +1,193 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DATA_FILE "subscribers.dat"
+
+struct Subscriber {
+    int id;
+    char name[40];
+    char phone[16];
+    int local_minutes;
+    int nat_minutes;
+    int int_minutes;
+    float bill_amount;
+};
+
+const float LOCAL_RATE = 0.5f;
+const float NATIONAL_RATE = 1.0f;
+const float INTERNATIONAL_RATE = 5.0f;
+
+void addSubscriber();
+void listSubscribers();
+void searchSubscriber();
+void enterUsageAndGenerateBill();
+float computeBill(struct Subscriber *s);
+
+int main() {
+    int choice;
+
+    while (1) {
+        printf("\n===== TELECOM BILLING SYSTEM =====\n");
+        printf("1. Add new subscriber\n");
+        printf("2. List all subscribers\n");
+        printf("3. Search subscriber by ID\n");
+        printf("4. Enter usage & generate bill\n");
+        printf("5. Exit\n");
+        printf("Enter your choice: ");
+
+        if (scanf("%d", &choice) != 1) {
+            printf("Invalid input. Exiting.\n");
+            break;
+        }
+
+        switch (choice) {
+            case 1: addSubscriber(); break;
+            case 2: listSubscribers(); break;
+            case 3: searchSubscriber(); break;
+            case 4: enterUsageAndGenerateBill(); break;
+            case 5: printf("Exiting program.\n"); exit(0);
+            default: printf("Invalid choice. Try again.\n");
+        }
+    }
+    return 0;
+}
+
+void addSubscriber() {
+    FILE *fp = fopen(DATA_FILE, "ab");
+    if (!fp) {
+        printf("Error opening data file.\n");
+        return;
+    }
+
+    struct Subscriber s;
+    printf("Enter subscriber ID (integer): ");
+    scanf("%d", &s.id);
+
+    printf("Enter name: ");
+    getchar();
+    fgets(s.name, sizeof(s.name), stdin);
+    s.name[strcspn(s.name, "\n")] = '\0';
+
+    printf("Enter phone number: ");
+    fgets(s.phone, sizeof(s.phone), stdin);
+    s.phone[strcspn(s.phone, "\n")] = '\0';
+
+    s.local_minutes = 0;
+    s.nat_minutes   = 0;
+    s.int_minutes   = 0;
+    s.bill_amount   = 0.0f;
+
+    fwrite(&s, sizeof(struct Subscriber), 1, fp);
+    fclose(fp);
+    printf("Subscriber added successfully.\n");
+}
+
+void listSubscribers() {
+    FILE *fp = fopen(DATA_FILE, "rb");
+    if (!fp) {
+        printf("No data file found. Add subscribers first.\n");
+        return;
+    }
+
+    struct Subscriber s;
+    printf("\nID\tName\t\tPhone\t\tBill Amount\n");
+    printf("----------------------------------------------\n");
+
+    while (fread(&s, sizeof(struct Subscriber), 1, fp) == 1) {
+        printf("%d\t%-10s\t%-12s\t%.2f\n",
+               s.id, s.name, s.phone, s.bill_amount);
+    }
+
+    fclose(fp);
+}
+
+void searchSubscriber() {
+    FILE *fp = fopen(DATA_FILE, "rb");
+    if (!fp) {
+        printf("No data file found.\n");
+        return;
+    }
+
+    int id;
+    printf("Enter subscriber ID to search: ");
+    scanf("%d", &id);
+
+    struct Subscriber s;
+    int found = 0;
+
+    while (fread(&s, sizeof(struct Subscriber), 1, fp) == 1) {
+        if (s.id == id) {
+            printf("\nRecord found:\n");
+            printf("ID: %d\nName: %s\nPhone: %s\n",
+                   s.id, s.name, s.phone);
+            printf("Local minutes: %d\nNational minutes: %d\nInternational minutes: %d\n",
+                   s.local_minutes, s.nat_minutes, s.int_minutes);
+            printf("Last bill amount: %.2f\n", s.bill_amount);
+            found = 1;
+            break;
+        }
+    }
+
+    if (!found) {
+        printf("Subscriber with ID %d not found.\n", id);
+    }
+
+    fclose(fp);
+}
+
+float computeBill(struct Subscriber *s) {
+    float total = 0.0f;
+    total += s->local_minutes * LOCAL_RATE;
+    total += s->nat_minutes   * NATIONAL_RATE;
+    total += s->int_minutes   * INTERNATIONAL_RATE;
+
+    float tax = total * 0.18f;
+    total += tax;
+    return total;
+}
+
+void enterUsageAndGenerateBill() {
+    FILE *fp = fopen(DATA_FILE, "rb+");
+    if (!fp) {
+        printf("No data file found.\n");
+        return;
+    }
+
+    int id;
+    printf("Enter subscriber ID: ");
+    scanf("%d", &id);
+
+    struct Subscriber s;
+    int found = 0;
+    long pos;
+
+    while (!found && fread(&s, sizeof(struct Subscriber), 1, fp) == 1) {
+        if (s.id == id) {
+            found = 1;
+
+            printf("Enter local call minutes: ");
+            scanf("%d", &s.local_minutes);
+            printf("Enter national call minutes: ");
+            scanf("%d", &s.nat_minutes);
+            printf("Enter international call minutes: ");
+            scanf("%d", &s.int_minutes);
+
+            s.bill_amount = computeBill(&s);
+
+            pos = ftell(fp) - (long)sizeof(struct Subscriber);
+            fseek(fp, pos, SEEK_SET);
+            fwrite(&s, sizeof(struct Subscriber), 1, fp);
+
+            printf("\nBill generated successfully.\n");
+            printf("Total amount for subscriber %s (ID %d) is: %.2f\n",
+                   s.name, s.id, s.bill_amount);
+        }
+    }
+
+    if (!found) {
+        printf("Subscriber with ID %d not found.\n", id);
+    }
+
+    fclose(fp);
+}
